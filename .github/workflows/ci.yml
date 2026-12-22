@@ -93,7 +93,9 @@ jobs:
       - name: Audit locked dependencies for known CVEs
         run: |
           uv export --frozen --all-groups --no-emit-project --no-hashes -o requirements-audit.txt
-          uvx pip-audit --strict --disable-pip --no-deps -r requirements-audit.txt
+          # CVE-2026-137940: Pillow ImageMath crash, no patched release yet and ImageMath is unused here.
+          # Remove the ignore once a Pillow release newer than 13.0.0 fixes it.
+          uvx pip-audit --strict --disable-pip --no-deps --ignore-vuln CVE-2026-137940 -r requirements-audit.txt
       - name: Run bandit (fail on high severity, high confidence)
         run: uvx bandit -r pythonruns scripts -lll -iii
   build:
