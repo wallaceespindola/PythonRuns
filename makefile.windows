@@ -20,18 +20,13 @@ $ErrorActionPreference = 'Stop'
 
 # -------- Configurable variables (env overrides supported) --------
 function Get-OrDefault($envName, $default) {
-  if ($env:$envName) { return $env:$envName } else { return $default }
+  $value = [Environment]::GetEnvironmentVariable($envName)
+  if ($value) { return $value } else { return $default }
 }
 
-$Python            = Get-OrDefault 'PYTHON'            'py -3'
-$Package           = Get-OrDefault 'PACKAGE'           'PythonRuns'
-$IndexUrl          = Get-OrDefault 'INDEX_URL'         'https://nexus.myrepo.net/repository/pypi-releases/simple'
-$ExtraIndexUrl     = Get-OrDefault 'EXTRA_INDEX_URL'   'https://pypi.org/simple'
+$Package           = Get-OrDefault 'PACKAGE'           'pythonruns'
 $RepositoryUpload  = Get-OrDefault 'REPOSITORY_UPLOAD' 'https://nexus.myrepo.net/repository/pypi-releases/'
 $Uv                = Get-OrDefault 'UV'                'uv'
-
-# UV flags (DRY)
-$UvFlags = @('--index-url', $IndexUrl, '--extra-index-url', $ExtraIndexUrl)
 
 # -------- Colors --------
 $Cyan  = "`e[1;36m"
@@ -76,17 +71,6 @@ function Ensure-Command([string]$cmd, [string]$hint) {
 # ---- Target implementations ----
 $Tasks = [ordered]@{
 
-  'config' = @{
-    Description = 'Configure uv pip indexes (Nexus + PyPI)';
-    Action = {
-      Start-Log 'config'
-      & $UvPipCmd config --user set global.index-url $IndexUrl
-      & $UvPipCmd config --user set global.extra-index-url $ExtraIndexUrl
-      & $UvPipCmd config --user list
-      Done-Log 'config'
-    }
-  }
-
   'clean' = @{
     Description = 'Remove build/test artifacts';
     Action = {
@@ -118,7 +102,6 @@ $Tasks = [ordered]@{
     Action = {
       Start-Log 'install'
       Ensure-Command $Uv 'Install uv: https://docs.astral.sh/uv/'
-      & $Uv venv
       & $Uv sync
       Done-Log 'install'
     }
@@ -139,7 +122,7 @@ $Tasks = [ordered]@{
     Description = 'Run tests (verbose)';
     Action = {
       Start-Log 'test'
-      & $Python -m pytest --verbose
+      & $Uv run pytest --verbose
       Done-Log 'test'
     }
   }
@@ -148,7 +131,7 @@ $Tasks = [ordered]@{
     Description = 'Run tests with coverage; HTML at ./report.html';
     Action = {
       Start-Log 'test-coverage'
-      & $Python -m pytest --cov=$Package --verbose --html=report.html --self-contained-html
+      & $Uv run pytest --cov=$Package --verbose --html=report.html --self-contained-html
       Done-Log 'test-coverage'
     }
   }
@@ -157,7 +140,7 @@ $Tasks = [ordered]@{
     Description = 'Run the package as a module';
     Action = {
       Start-Log 'run'
-      & $Python -m $Package
+      & $Uv run python -m "$Package.hello_world"
       Done-Log 'run'
     }
   }
@@ -166,12 +149,7 @@ $Tasks = [ordered]@{
     Description = 'Run all pre-commit hooks';
     Action = {
       Start-Log 'pre-commit'
-      if (Get-Command 'pre-commit' -ErrorAction SilentlyContinue) {
-        & pre-commit run --all-files
-      } else {
-        # Fallback to module invocation if CLI shim not in PATH
-        & $Python -m pre_commit run --all-files
-      }
+      & $Uv run pre-commit run --all-files
       Done-Log 'pre-commit'
     }
   }
@@ -180,9 +158,7 @@ $Tasks = [ordered]@{
     Description = 'Build sdist and wheel into ./dist';
     Action = {
       Start-Log 'build'
-      # Ensure 'build' module available
-      & $Python -c 'import build' 2>$null
-      & $Python -m build
+      & $Uv build
       Done-Log 'build'
     }
   }
@@ -192,7 +168,7 @@ $Tasks = [ordered]@{
     Action = {
       Start-Log 'twine-check'
       $files = Ensure-Dist
-      & $Python -m twine check ($files.FullName)
+      & $Uv run twine check ($files.FullName)
       Done-Log 'twine-check'
     }
   }
@@ -202,7 +178,7 @@ $Tasks = [ordered]@{
     Action = {
       Start-Log 'deploy'
       $null = Ensure-Dist
-      & $Python -m twine upload --repository-url $RepositoryUpload dist/*
+      & $Uv run twine upload --repository-url $RepositoryUpload dist/*
       Done-Log 'deploy'
     }
   }
@@ -211,7 +187,7 @@ $Tasks = [ordered]@{
     Description = 'Show package version';
     Action = {
       Start-Log 'version'
-      & $Python -m $Package -v
+      & $Uv version --short
       Done-Log 'version'
     }
   }

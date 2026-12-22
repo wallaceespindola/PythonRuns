@@ -9,7 +9,8 @@ SHELL := bash
 
 
 # ---- Configurable variables ----
-PYTHON            ?= python3
+# `uv run` creates .venv if missing and syncs it with uv.lock before running; no activation needed.
+RUN               := uv run
 PACKAGE           ?= pythonruns
 #INDEX_URL        ?= https://nexus.myrepo.net/repository/pypi-releases/simple # when using private repo (e.g., Nexus)
 INDEX_URL         ?= https://pypi.org/simple
@@ -30,8 +31,8 @@ define log_done
 	@printf "$(C_GREEN)✓ Done %s in %ss$(C_RST)\n" "$(1)" "$$SECONDS"
 endef
 
-.PHONY: sync install config update test test-coverage run pre-commit build deploy version help list clean \
-        check-dist twine-check check-tools check-pytest check-precommit check-twine check-build check-uv \
+.PHONY: sync install update test test-coverage run pre-commit build deploy version help list clean \
+        check-dist twine-check check-uv \
         requirements requirements-clean
 
 # ---- Guard checks ----
@@ -44,46 +45,17 @@ check-dist: ## Ensure ./dist exists and contains artifacts
 	@test -n "$$(ls -A dist 2>/dev/null)" || { echo "'dist/' is empty. Run 'make build' first."; exit 1; }
 	$(call log_done,$@)
 
-twine-check: check-dist check-twine ## Validate built artifacts (sdist/wheel) with Twine
+twine-check: check-uv check-dist ## Validate built artifacts (sdist/wheel) with Twine
 	$(call log_start,$@)
-	twine check dist/*
-	$(call log_done,$@)
-
-# ---- Target-specific tool checks ----
-check-pytest:
-	@command -v pytest >/dev/null || { echo "pytest not found. Run 'uv sync --all-groups' or 'make sync'"; exit 1; }
-check-precommit:
-	@command -v pre-commit >/dev/null || { echo "pre-commit not found. Run 'uv sync --all-groups'"; exit 1; }
-check-twine:
-	@command -v twine >/dev/null || { echo "twine not found. Run 'uv pip install --system twine'"; exit 1; }
-check-build:
-	@$(PYTHON) -c "import build" 2>/dev/null || { echo "build module not found. Run 'uv pip install --system build'"; exit 1; }
-
-# Optional: quick all-in-one diagnostic
-check-tools: ## Check common CLI tools are available
-	$(call log_start,$@)
-	command -v pip >/dev/null
-	command -v $(PYTHON) >/dev/null
-	command -v awk >/dev/null
-	$(MAKE) check-pytest || true
-	$(MAKE) check-precommit || true
-	$(MAKE) check-twine || true
-	$(MAKE) check-build || true
+	$(RUN) twine check dist/*
 	$(call log_done,$@)
 
 # ---- Targets ----
-config: ## Configure pip indexes (optional, for legacy pip usage)
-	$(call log_start,$@)
-	pip config --user set global.index-url $(INDEX_URL)
-	pip config --user set global.extra-index-url $(EXTRA_INDEX_URL)
-	pip config --user list
-	$(call log_done,$@)
-
 clean: ## Remove build/test artifacts
 	$(call log_start,$@)
 	rm -rf dist build .pytest_cache .mypy_cache .coverage htmlcov report.html
-	find . -type d -name "__pycache__" -exec rm -rf {} \;
-	find . -type d -name "*.egg-info" -exec rm -rf {} \;
+	find . \( -name .venv -o -name node_modules -o -name .git \) -prune -o \
+		-type d \( -name "__pycache__" -o -name "*.egg-info" \) -prune -exec rm -rf {} +
 	$(call log_done,$@)
 
 sync: check-uv ## Sync dependencies from uv.lock (recommended)
@@ -93,7 +65,6 @@ sync: check-uv ## Sync dependencies from uv.lock (recommended)
 
 install: check-uv ## Install project with uv (creates venv and syncs dependencies)
 	$(call log_start,$@)
-	uv venv || true
 	uv sync
 	$(call log_done,$@)
 
@@ -114,37 +85,37 @@ requirements-clean: ## Delete requirements.txt
 	@echo "requirements.txt deleted"
 	$(call log_done,$@)
 
-test: check-pytest ## Run tests (verbose)
+test: check-uv ## Run tests (verbose)
 	$(call log_start,$@)
-	pytest --verbose
+	$(RUN) pytest --verbose
 	$(call log_done,$@)
 
-test-coverage: check-pytest ## Run tests with coverage; HTML at ./report.html
+test-coverage: check-uv ## Run tests with coverage; HTML at ./report.html
 	$(call log_start,$@)
-	pytest --cov=$(PACKAGE) --verbose --html=report.html --self-contained-html
+	$(RUN) pytest --cov=$(PACKAGE) --verbose --html=report.html --self-contained-html
 	$(call log_done,$@)
 
-run: ## Run the hello-world example module
+run: check-uv ## Run the hello-world example module
 	$(call log_start,$@)
-	uv run python -m $(PACKAGE).hello_world
+	$(RUN) python -m $(PACKAGE).hello_world
 	$(call log_done,$@)
 
-pre-commit: check-precommit ## Run all pre-commit hooks
+pre-commit: check-uv ## Run all pre-commit hooks
 	$(call log_start,$@)
-	pre-commit run --all-files
+	$(RUN) pre-commit run --all-files
 	$(call log_done,$@)
 
-build: check-build clean ## Build sdist and wheel into ./dist
+build: check-uv clean ## Build sdist and wheel into ./dist
 	$(call log_start,$@)
-	$(PYTHON) -m build
+	uv build
 	$(call log_done,$@)
 
 deploy: twine-check ## Upload ./dist to Nexus (uses TWINE_* env vars)
 	$(call log_start,$@)
-	twine upload --repository-url $(REPOSITORY_UPLOAD) dist/*
+	$(RUN) twine upload --repository-url $(REPOSITORY_UPLOAD) dist/*
 	$(call log_done,$@)
 
-version: ## Show package version
+version: check-uv ## Show package version
 	$(call log_start,$@)
 	uv version --short
 	$(call log_done,$@)

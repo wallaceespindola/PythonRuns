@@ -142,31 +142,12 @@ pip install uv
 
 ### Setting up the project
 
-Create and activate a virtual environment, then install dependencies:
-
 ```sh
-# Create a virtual environment and install dependencies (one step)
-uv sync
-
-# Or manually:
-# 1. Create a virtual environment
-uv venv
-
-# 2. Activate it
-# On Linux/macOS:
-source .venv/bin/activate
-# On Windows:
-# .venv\Scripts\activate
-
-# 3. Sync all dependencies
-uv sync
+make install   # or: uv sync
 ```
 
-Alternatively, you can use the provided makefile:
-
-```sh
-make install
-```
+This creates `.venv` with Python 3.14 and installs the locked dependencies. There is no need to activate it: every
+`make` target that needs Python goes through `uv run`, which creates or syncs `.venv` automatically.
 
 ### Working with uv
 
@@ -189,7 +170,7 @@ uv lock
 uv sync
 
 # Run a command in the virtual environment
-uv run python -m pythonruns
+uv run python -m pythonruns.hello_world
 uv run pytest
 
 # Use pip if needed for one-off packages (not recommended for project deps)
@@ -209,7 +190,7 @@ uv run python -m pythonruns.src.mytests.split_files /path/to/app.log 5
 The general form is:
 
 ```sh
-python3 -m pythonruns.src.mytests.file_to_run
+uv run python -m pythonruns.src.mytests.file_to_run
 ```
 
 Some examples read from [`resources/`](resources) and write to [`output/`](output) using relative paths
@@ -224,7 +205,7 @@ uv run pytest tests/ -v
 # With coverage (HTML report in ./htmlcov)
 uv run pytest tests/ --cov=pythonruns --cov-report=html
 
-# Or via the makefile (requires the virtual environment to be activated)
+# Or via the makefile (creates/syncs .venv automatically)
 make test
 ```
 

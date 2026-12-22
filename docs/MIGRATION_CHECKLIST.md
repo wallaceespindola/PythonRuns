@@ -52,7 +52,7 @@ Use this checklist to verify the migration from Poetry to uv was successful.
 ## ✅ Build and Deploy
 
 - [ ] Clean build: `make clean`
-- [ ] Build package: `make build` or `python -m build`
+- [ ] Build package: `make build` or `uv build`
 - [ ] Check distribution: `twine check dist/*` (after build)
 
 ## ✅ Team Communication
